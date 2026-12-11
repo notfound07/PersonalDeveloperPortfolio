@@ -8,7 +8,27 @@ const connectDB = require('./connection');
 const app = express();
 
 app.use(bodyParser.json());
-app.use(cors({origin: 'https://personalportfolio-site.onrender.com'}));
+
+const allowedOrigins = [
+    'https://personalportfolio-site.onrender.com',
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+];
+
+app.use(
+    cors({
+        origin: (origin, callback) => {
+            if (!origin || allowedOrigins.includes(origin)) {
+                return callback(null, true);
+            }
+            return callback(new Error('Not allowed by CORS'));
+        },
+    })
+);
+
+app.get('/health', (_req, res) => {
+    res.status(200).json({ status: 'ok' });
+});
 
 app.use('/user', userRoute);
 

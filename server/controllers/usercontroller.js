@@ -1,8 +1,31 @@
 const nodemailer = require('nodemailer');
 require('dotenv').config();
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 const sendmail = async (req, res) => {
-    const { name, email, question } = req.body;
+    const rawName = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+    const rawSubject = typeof req.body?.subject === 'string' ? req.body.subject.trim() : '';
+    const rawMessage =
+        typeof req.body?.question === 'string'
+            ? req.body.question.trim()
+            : typeof req.body?.message === 'string'
+              ? req.body.message.trim()
+              : '';
+
+    if (!rawName || !rawEmail || !rawMessage) {
+        return res.status(400).json({ error: 'Name, email, and message are required.' });
+    }
+
+    if (!EMAIL_PATTERN.test(rawEmail)) {
+        return res.status(400).json({ error: 'Please provide a valid email address.' });
+    }
+
+    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+        return res.status(503).json({ error: 'Email service is not configured on the server.' });
+    }
+
     const transporter = nodemailer.createTransport({
         service: 'gmail',
         auth: {
@@ -11,19 +34,24 @@ const sendmail = async (req, res) => {
         },
     });
 
+    const mailSubject = rawSubject
+        ? `${rawSubject} — Contact Form (${rawName})`
+        : `Contact Form Submission from ${rawName}`;
+
     const mailOptions = {
-        from: email,
+        from: process.env.EMAIL_USER,
+        replyTo: rawEmail,
         to: process.env.EMAIL_USER,
-        subject: `Contact Form Submission from ${name}`,
-        text: `You have a new contact form submission:\n\nName: ${name}\nEmail: ${email}\nMessage: ${question}`,
+        subject: mailSubject,
+        text: `You have a new contact form submission:\n\nName: ${rawName}\nEmail: ${rawEmail}\nSubject: ${rawSubject || 'General Inquiry'}\nMessage:\n${rawMessage}`,
     };
 
     try {
         await transporter.sendMail(mailOptions);
-        res.status(200).send('Email sent successfully!');
+        return res.status(200).json({ message: 'Email sent successfully!' });
     } catch (error) {
         console.error('Error sending email:', error);
-        res.status(500).send('Failed to send email');
+        return res.status(500).json({ error: 'Failed to send email' });
     }
 };
 
